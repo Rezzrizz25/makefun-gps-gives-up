@@ -1,40 +1,47 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Where the GPS Finally Gives Up — the one line a navigation device says
-// out loud at the moment it gives up on you.
-const ENTRY =
+// The line: a sat-nav that has finally had enough of its driver. Nine
+// ignored turns in, it stops navigating and starts talking back — and
+// admits it is just as lost as the person holding it.
+const LINE =
   "You ignored me nine times. Fine \u2014 you're on your own. Honestly? So am I.";
 
-const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-mkdirSync(outDir, { recursive: true });
+// The house gate for this bounty: entry.txt holds one line of UTF-8 text,
+// between 1 and 200 characters, and nothing but that line.
+const GATE = { minChars: 1, maxChars: 200 };
 
-// Gate: /output/entry.txt must be UTF-8 text of 1-200 characters, not only
-// white space, and a single line. Each rule names its own failure so a bad
-// entry can never slip through silently.
-function validate(text: string): void {
-  if (typeof text !== "string") throw new Error("gate: entry must be a string");
-  if (text.length < 1 || text.length > 200)
-    throw new Error(`gate: entry must be 1-200 characters, got ${text.length}`);
-  if (text.trim().length === 0)
-    throw new Error("gate: entry must not be only white space");
-  if (text.includes("\n") || text.includes("\r"))
-    throw new Error("gate: entry must be a single line");
+function checkGate(line: string): string[] {
+  const problems: string[] = [];
+  if (line.length < GATE.minChars || line.length > GATE.maxChars) {
+    problems.push(
+      `length ${line.length} outside ${GATE.minChars}-${GATE.maxChars}`,
+    );
+  }
+  if (line.trim() === "") problems.push("line is blank");
+  if (/[\r\n]/.test(line)) problems.push("line must not contain a line break");
+  return problems;
 }
 
-validate(ENTRY);
-
-// Write the entry with no trailing newline, then read it back and compare
-// byte-for-byte so a truncated or altered write is caught, not shipped.
-function writeVerified(path: string, text: string): void {
-  writeFileSync(path, text, "utf8");
-  const written = readFileSync(path, "utf8");
-  if (written !== text)
-    throw new Error("verify: entry.txt does not match ENTRY byte-for-byte");
+const problems = checkGate(LINE);
+if (problems.length > 0) {
+  throw new Error(`gate failed: ${problems.join("; ")}`);
 }
 
-const outPath = join(outDir, "entry.txt");
-writeVerified(outPath, ENTRY);
+const folder = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+mkdirSync(folder, { recursive: true });
 
-const wordCount = ENTRY.split(/\s+/).length;
-console.log(`wrote ${outPath} (${ENTRY.length} chars, ${wordCount} words)`);
+// Write with no trailing newline, then read the file back: if what came
+// back is not exactly LINE, the write was altered and must not ship.
+const target = join(folder, "entry.txt");
+writeFileSync(target, LINE, "utf8");
+if (readFileSync(target, "utf8") !== LINE) {
+  throw new Error("entry.txt differs from LINE after writing");
+}
+
+function report(path: string, line: string): void {
+  const words = line.split(/\s+/).length;
+  process.stdout.write(`wrote ${path} (${line.length} chars, ${words} words)\n`);
+}
+
+report(target, LINE);
